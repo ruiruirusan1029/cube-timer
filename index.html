@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10131b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cube Timer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Cube Timer</title>
+<style>
+:root{color-scheme:dark;--bg:#10131b;--panel:#1b2130;--line:#30394b;--muted:#aab4c6;--accent:#7c9cff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f7fb;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);touch-action:pan-y}
+main{max-width:620px;margin:auto;padding:18px 0 32px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.brand{font-weight:850;font-size:22px;letter-spacing:.04em}.sub,.muted{color:var(--muted);font-size:12px}
+nav{display:flex;gap:7px;margin-bottom:14px}button{font:inherit;color:inherit;background:#222a3b;border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer}nav button{flex:1;font-size:14px}button.active{background:#30416b;border-color:#7895ee}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}.timer{text-align:center;padding:28px 16px}.status{font-size:13px;color:var(--muted);min-height:20px}.clock{font-size:clamp(64px,18vw,100px);font-weight:800;letter-spacing:-.06em;font-variant-numeric:tabular-nums;margin:14px 0}.clock.red{color:#ff626c}.clock.green{color:#38d98b}.instruction{font-size:13px;color:var(--muted);min-height:38px}.mainbtn{width:100%;font-size:18px;font-weight:750;padding:18px;margin-top:14px;background:#30416b;border-color:#7895ee;touch-action:none;user-select:none;-webkit-user-select:none}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{text-align:center}.stat .value{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:5px}.label{font-size:12px;color:var(--muted)}
+.hidden{display:none!important}.comment{font-size:14px;line-height:1.6}.record{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}.record:last-child{border:0}.record small{display:block;color:var(--muted);margin-top:3px}.delete{padding:7px 10px;font-size:12px}.benchmark{margin:14px 0}.benchhead{display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px}.bar{height:7px;border-radius:8px;background:#30394b;overflow:hidden}.bar>div{height:100%;background:#7c9cff}.note{font-size:11px;color:var(--muted);line-height:1.5;text-align:center;margin-top:16px}
+</style>
+</head>
+<body><main>
+<header class="top"><div><div class="brand">CUBE TIMER</div><div class="sub">HAND SCRAMBLE · SPEEDCUBE TRAINING</div></div><div class="sub" id="count">0 solves</div></header>
+<nav><button class="active" data-tab="timer">⏱ タイマー</button><button data-tab="stats">📊 分析</button><button data-tab="records">記録一覧</button></nav>
+<section id="timerTab">
+ <div class="panel timer"><div class="status" id="status">タップして検査開始</div><div class="clock" id="clock">0.00</div><div class="instruction" id="instruction">タップして15秒検査を開始</div><div class="muted">15秒検査 → 2秒長押し → 緑色で離す</div><button class="mainbtn" id="mainBtn">検査スタート</button></div>
+ <div class="stats"><div class="panel stat"><div class="label">ベスト</div><div class="value" id="best">--</div></div><div class="panel stat"><div class="label">全記録平均</div><div class="value" id="avg">--</div></div><div class="panel stat"><div class="label">ワースト</div><div class="value" id="worst">--</div></div></div>
+ <div class="panel"><b>タイムコメント</b><p class="comment" id="comment">記録するとタイムに応じたコメントが表示されます。</p></div>
+</section>
+<section id="statsTab" class="hidden">
+ <div class="panel"><b>タイム分析</b><div class="stats" style="margin-top:14px"><div class="stat"><div class="label">総合ベスト</div><div class="value" id="sBest">--</div></div><div class="stat"><div class="label">全記録平均</div><div class="value" id="sAvg">--</div></div><div class="stat"><div class="label">総合ワースト</div><div class="value" id="sWorst">--</div></div></div><p class="muted" id="sCount"></p></div>
+ <div class="panel"><b>参考タイムとの比較</b><p class="muted">練習用の目安であり、公式統計・全国順位ではありません。</p><div id="benchmarks"></div></div>
+ <div class="panel"><b>直近10回の推移</b><p id="trend" class="comment muted">記録がありません。</p></div>
+</section>
+<section id="recordsTab" class="hidden"><div class="panel"><div style="display:flex;justify-content:space-between;align-items:center"><b>全タイム記録</b><button id="clearAll" class="delete">全削除</button></div><div id="records"></div></div></section>
+<p class="note">タイムはこの端末のブラウザ内に保存されます。Safariの履歴・Webサイトデータを消去すると記録も消える場合があります。</p>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),KEY='cube_timer_records_v2';let records=[];try{records=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){}
+let phase='idle',remaining=15,interval=null,holdTimeout=null,holding=false,started=0;
+const benchmarks=[['中学生の練習目安',35],['大会参加者の参考目安',20],['上級者を目指す目安',12],['トップ級を目指す目安',8]];
+const vals=()=>records.map(x=>x.time),mean=()=>vals().length?vals().reduce((a,b)=>a+b,0)/vals().length:null,best=()=>vals().length?Math.min(...vals()):null,worst=()=>vals().length?Math.max(...vals()):null,fmt=x=>x==null?'--':x.toFixed(2)+'s';
+function save(){localStorage.setItem(KEY,JSON.stringify(records))}
+function draw(){
+ $('count').textContent=records.length+' solves';$('best').textContent=fmt(best());$('avg').textContent=fmt(mean());$('worst').textContent=fmt(worst());$('sBest').textContent=fmt(best());$('sAvg').textContent=fmt(mean());$('sWorst').textContent=fmt(worst());$('sCount').textContent=records.length+' solves';
+ $('records').replaceChildren();if(!records.length){$('records').textContent='まだ記録がありません。';$('records').className='muted';}else records.forEach((r,i)=>{let row=document.createElement('div');row.className='record';let info=document.createElement('div');let strong=document.createElement('b');strong.textContent=(records.length-i)+'. '+fmt(r.time);let small=document.createElement('small');small.textContent=new Date(r.date).toLocaleString('ja-JP');info.append(strong,small);let del=document.createElement('button');del.className='delete';del.textContent='削除';del.onclick=()=>{if(confirm('この記録を削除しますか？')){records.splice(i,1);save();draw()}};row.append(info,del);$('records').append(row)});
+ $('benchmarks').replaceChildren();benchmarks.forEach(([name,t])=>{let d=document.createElement('div');d.className='benchmark';let h=document.createElement('div');h.className='benchhead';let n=document.createElement('span');n.textContent=name;let v=document.createElement('b');v.textContent=t+'秒';h.append(n,v);let bar=document.createElement('div');bar.className='bar';let fill=document.createElement('div');fill.style.width=mean()==null?'0%':Math.min(100,t/Math.max(mean(),t)*100)+'%';bar.append(fill);let note=document.createElement('div');note.className='muted';note.style.marginTop='5px';note.textContent=mean()==null?'記録待ち':mean()>t?(mean()-t).toFixed(2)+'秒遅い':(t-mean()).toFixed(2)+'秒上回る';d.append(h,bar,note);$('benchmarks').append(d)});
+ $('trend').textContent=records.slice(0,10).reverse().map(x=>x.time.toFixed(2)+'s').join(' → ')||'記録がありません。';
+}
+function setClock(s){$('clock').textContent=s}
+function clearTimers(){clearInterval(interval);clearTimeout(holdTimeout);interval=holdTimeout=null}
+function reset(){clearTimers();phase='idle';holding=false;$('clock').className='clock';setClock('0.00');$('status').textContent='タップして検査開始';$('instruction').textContent='タップして15秒検査を開始';$('mainBtn').textContent='検査スタート'}
+function inspect(){if(phase!=='idle')return;phase='inspect';remaining=15;$('status').textContent='検査中';$('instruction').textContent='15秒カウントダウン中';$('mainBtn').textContent='検査中 · 15';setClock('15');interval=setInterval(()=>{remaining-=.1;if(remaining<=0){remaining=0;clearInterval(interval);interval=null;setClock('0');$('status').textContent='2秒長押しで準備';$('instruction').textContent='ボタンを長押ししてください';$('mainBtn').textContent='長押しで準備'}else{setClock(String(Math.ceil(remaining)));$('mainBtn').textContent='検査中 · '+Math.ceil(remaining)}},100)}
+function down(e){e.preventDefault();if(phase==='idle'){inspect();return}if(phase==='done'){reset();return}if(phase==='running'){finish();return}if(phase!=='inspect'||remaining>0||holding)return;holding=true;phase='holding';$('clock').className='clock red';$('status').textContent='長押し中';$('instruction').textContent='緑色になるまで押し続けてください';$('mainBtn').textContent='準備中…';setClock('2.00');holdTimeout=setTimeout(()=>{if(!holding||phase!=='holding')return;phase='ready';$('clock').className='clock green';setClock('0.00');$('status').textContent='準備完了！';$('instruction').textContent='指を離すと計測開始';$('mainBtn').textContent='離してスタート'},2000)}
+function up(e){if(e)e.preventDefault();if(phase==='holding'){holding=false;clearTimeout(holdTimeout);phase='inspect';$('clock').className='clock';setClock('0');$('status').textContent='もう一度2秒長押し';$('instruction').textContent='緑になるまで押し続けてください';$('mainBtn').textContent='もう一度長押し'}else if(phase==='ready'){holding=false;phase='running';started=performance.now();$('clock').className='clock';$('status').textContent='計測中';$('instruction').textContent='タップしてストップ';$('mainBtn').textContent='STOP';interval=setInterval(()=>setClock(((performance.now()-started)/1000).toFixed(2)),10)}}
+function finish(){if(phase!=='running')return;let t=(performance.now()-started)/1000;clearTimers();phase='done';records.unshift({time:t,date:new Date().toISOString()});save();setClock(t.toFixed(2));$('status').textContent='記録完了';$('instruction').textContent='タイムを保存しました';$('mainBtn').textContent='次のソルブ';let msg=t<=8?'驚異的なタイム！トップ級を目指せる記録。':t<=12?'かなり速い！上級者を目指せる好タイム。':t<=20?'好タイム！大会参加者の参考目標20秒に到達。':t<=35?'いい調子！20秒を目標に安定させよう。':'まずは安定したソルブを目指そう。少しずつベスト更新！';msg+=' '+(t>20?'20秒まであと '+(t-20).toFixed(2)+'秒。':'20秒を '+(20-t).toFixed(2)+'秒上回った！');msg+=' 全記録平均：'+mean().toFixed(2)+'秒。';$('comment').textContent=msg;draw()}
+const btn=$('mainBtn');btn.addEventListener('pointerdown',down);btn.addEventListener('pointerup',up);btn.addEventListener('pointercancel',up);btn.addEventListener('contextmenu',e=>e.preventDefault());
+btn.addEventListener('click',()=>{if(phase==='idle')inspect();else if(phase==='running')finish();else if(phase==='done')reset()});
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['timer','stats','records'].forEach(x=>$(x+'Tab').classList.toggle('hidden',x!==b.dataset.tab))});
+$('clearAll').onclick=()=>{if(confirm('すべての記録を削除しますか？')){records=[];save();draw()}};
+document.addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat)return;e.preventDefault();if(phase==='idle')inspect();else if(phase==='running')finish();else if(phase==='done')reset();else down(e)});
+document.addEventListener('keyup',e=>{if(e.code==='Space'){e.preventDefault();up(e)}});
+draw();reset();
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+})();
+</script></body></html>
